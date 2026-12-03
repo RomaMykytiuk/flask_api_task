@@ -1,7 +1,5 @@
 
-from main import app
-from models import db, Group, Course, Student
-
+from models import Group, Student, Course
 from queries import (
     get_groups_with_student_count_at_most,
     get_students_by_course,
@@ -12,34 +10,65 @@ from queries import (
 )
 
 
-with app.app_context():
-    group = Group.query.first()
-    course = Course.query.first()
+def test_groups_with_student_count_at_most(app):
+    with app.app_context():
+        groups = get_groups_with_student_count_at_most(2)
 
-    # 1. Групи з кількістю студентів до 30
-    groups = get_groups_with_student_count_at_most(30)
-    print("Груп до 30 студентів:", len(groups))
+        assert len(groups) == 2
 
-    # 2. Студенти певного курсу
-    students = get_students_by_course(course.name)
-    print(f"Студентів на курсі {course.name}:", len(students))
 
-    # 3. Додати нового студента
-    student = add_new_student("Query", "Test", group.id)
-    print("ADD STUDENT:", student.id)
+def test_students_by_course(app):
+    with app.app_context():
+        students = get_students_by_course("Mathematics")
 
-    student_id = student.id
+        assert len(students) == 2
+        assert all(
+            any(course.name == "Mathematics" for course in student.courses)
+            for student in students
+        )
 
-    # 4. Додати студента до курсу
-    result = add_student_to_course(student_id, course.id)
-    print("ADD TO COURSE:", result)
 
-    # 5. Видалити студента з курсу
-    result = remove_student_from_course(student_id, course.id)
-    print("REMOVE FROM COURSE:", result)
+def test_add_new_student(app):
+    with app.app_context():
+        group = Group.query.first()
 
-    # 6. Видалити студента
-    result = delete_student_by_id(student_id)
-    print("DELETE STUDENT:", result)
+        student = add_new_student("Test", "Student", group.id)
 
-    print("Студентів у базі:", Student.query.count())
+        assert student is not None
+        assert student.first_name == "Test"
+
+
+def test_delete_student_by_id(app):
+    with app.app_context():
+        student = Student.query.first()
+        student_id = student.id
+
+        result = delete_student_by_id(student_id)
+
+        assert result is True
+        assert db_student_missing(student_id)
+
+def db_student_missing(student_id):
+    from models import db
+    return db.session.get(Student, student_id) is None
+
+def test_add_student_to_course(app):
+    with app.app_context():
+        student = Student.query.first()
+        course = Course.query.filter_by(name="Programming").first()
+
+        result = add_student_to_course(student.id, course.id)
+
+        assert result is True
+        assert course in student.courses
+
+
+def test_remove_student_from_course(app):
+    with app.app_context():
+        student = Student.query.first()
+        course = Course.query.filter_by(name="Mathematics").first()
+
+        result = remove_student_from_course(student.id, course.id)
+
+        assert result is True
+        assert course not in student.courses
